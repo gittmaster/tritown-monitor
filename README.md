@@ -132,6 +132,7 @@ Notes:
 
 - Posting readings, posting Pi status and clearing data all require the `X-API-Key` header. Reading data is public.
 - **No password is stored in this repository.** The website reads `API_KEY` from Render's settings; the Pi reads the same value from a private file, `/home/pi/.tritown_api_key`. Never commit either. An older placeholder key was once in this repository's history, so that old value is treated as public and has been replaced.
+- **Database tables are locked (Row Level Security) so the database's public API cannot read or change them.** The website uses its own private connection and is unaffected. Details and the one-line command: docs/BUILD_FROM_SCRATCH.md step 1.2. Any new table needs the same lock.
 - Change the Pi's default password, and keep SSH access limited to people you trust.
 - Never commit `DATABASE_URL` or any password. `.env` and database files are already in `.gitignore`.
 - The dashboard is a read-only public page. The one input it accepts (a forecast ZIP code) is checked to be exactly five digits.

@@ -48,6 +48,14 @@ Render's web host forgets files when it restarts, so readings live in a separate
 
 The website creates its own tables the first time it starts. You do not need to run any SQL.
 
+4. **Lock the tables (do this once, after the website has started and created them).** Supabase puts a public "front door" on every table. Without a lock, anyone with the project's public key could read or change the data (Supabase sends a "Table publicly accessible" warning). The website and the Pis never use that door, so the lock costs nothing. In Supabase open **SQL Editor**, paste this and press **Run**. "Success. No rows returned" is the right answer:
+
+```sql
+ALTER TABLE public.readings ENABLE ROW LEVEL SECURITY; ALTER TABLE public.device_status ENABLE ROW LEVEL SECURITY; ALTER TABLE public.alert_emails ENABLE ROW LEVEL SECURITY;
+```
+
+   Then open **Advisors > Security Advisor** and rerun it: it should say "No errors detected". Refresh the dashboard to confirm readings still show. To undo, run the same line with `DISABLE` instead of `ENABLE`. **Any table added in the future needs the same line.** (Done on the live database on Nov 12, 2026.)
+
 ### 1.3 Put the website on Render
 
 1. Create an account at <https://render.com> and choose **New, Web Service**, then connect your GitHub repository.
@@ -267,6 +275,7 @@ Everything about what happens when something breaks is in [RELIABILITY.md](RELIA
 - Keep your `API_KEY` out of the repository: it lives in Render's settings and in the Pi's private file `/home/pi/.tritown_api_key` (see 2.5). Make it long and random, for example `python -c "import secrets; print(secrets.token_hex(24))"`.
 - Change the Pi's password and keep SSH off the open internet (do not forward port 22 on your router).
 - Keep a copy of the Pi's SD card image (Imager or `dd`) once everything works.
+- Database tables are locked with Row Level Security (step 1.2 part 4). Recheck Supabase's Security Advisor after adding any table.
 - Never commit `DATABASE_URL`, passwords, the Gmail app password or `.env` files. Email settings live only in Render.
 
 ## 7. Updating later
