@@ -55,6 +55,9 @@ body{font-family:'DM Sans',sans-serif;background:var(--paper);color:var(--ink);m
 
 /* ── Current conditions: risk banner ── */
 .alert-banner{padding:2rem 1.5rem;text-align:center;transition:background .5s}
+.setup-notice{display:none;background:#B71C1C;color:#fff;text-align:center;padding:2rem 1.5rem}
+.setup-notice .setup-big{font-size:2rem;font-weight:800;letter-spacing:.02em;line-height:1.15}
+.setup-notice .setup-small{font-size:1.05rem;margin-top:.7rem;line-height:1.4}
 .alert-banner.LOW{background:linear-gradient(135deg,#E8F5EE,#C8EDD8)}
 .alert-banner.MODERATE{background:linear-gradient(135deg,#FFF8E1,#FDEABF)}
 .alert-banner.RED{background:linear-gradient(135deg,#FDEDEC,#FAD4D1)}
@@ -245,6 +248,12 @@ body{font-family:'DM Sans',sans-serif;background:var(--paper);color:var(--ink);m
           <div class="alert-message LOW" id="alert-message">Fetching latest readings from TriTown sensors...</div>
         </div>
 
+        <!-- Red notice for a station that is still being installed (see SETUP_STATIONS) -->
+        <div class="setup-notice" id="setup-notice" role="alert">
+          <div class="setup-big">THIS STATION IS BEING SET UP</div>
+          <div class="setup-small">Please do not use these numbers. The sensors are still being installed and tested.<br>Choose <b>Home</b> in the Location list below for current conditions.</div>
+        </div>
+
         <!-- Stats strip -->
         <div class="stats-row">
           <div class="stat-card"><div class="stat-num" id="stat-locations">—</div><div class="stat-label">Active locations</div></div>
@@ -337,10 +346,18 @@ function getWorstLevel(readings) {
   return worst;
 }
 
-// Which location the page is showing: 'all' or one location's name. Remembered on this device.
+// Which location the page is showing: always ONE station, never a blend. The danger level,
+// the numbers and the chart all belong to that station. Remembered on this device.
+// DEFAULT_LOCATION is what a first-time visitor sees: a station's name, exactly as it
+// appears in the drop-down. If it is not reporting, the first station in the list is shown.
+const DEFAULT_LOCATION = 'Home';
+// Stations that are still being installed. While one is selected, the page shows a big red
+// "being set up" notice instead of a danger level. Remove a name here when it goes live.
+const SETUP_STATIONS = ['Middleton Fire Station'];
 function getSavedLocation() {
-  try { return localStorage.getItem('tritown_location') || 'all'; }
-  catch(e) { return 'all'; }
+  let saved = null;
+  try { saved = localStorage.getItem('tritown_location'); } catch(e) {}
+  return (saved && saved !== 'all') ? saved : DEFAULT_LOCATION;
 }
 let selectedLocation = getSavedLocation();
 
@@ -349,24 +366,29 @@ function syncLocationPicker(allReadings) {
   const names = allReadings.map(r => r.location);
   const picker = document.getElementById('loc-picker');
   const select = document.getElementById('location-select');
-  if (selectedLocation !== 'all' && names.indexOf(selectedLocation) === -1) selectedLocation = 'all';
+  let changed = false;
+  if (names.length && names.indexOf(selectedLocation) === -1) {   // chosen station is not reporting
+    selectedLocation = names.indexOf(DEFAULT_LOCATION) !== -1 ? DEFAULT_LOCATION : names[0];
+    changed = true;
+  }
   picker.style.display = names.length > 1 ? 'flex' : 'none';
-  const wanted = ['all'].concat(names);
+  const wanted = names.slice();
   const have = Array.prototype.map.call(select.options, o => o.value);
   if (wanted.join('\u0001') !== have.join('\u0001')) {
     select.innerHTML = '';
     wanted.forEach(n => {
       const opt = document.createElement('option');
       opt.value = n;
-      opt.textContent = n === 'all' ? 'All locations' : n;
+      opt.textContent = n;
       select.appendChild(opt);
     });
   }
   select.value = selectedLocation;
+  return changed;
 }
 
 function chooseLocation(value) {
-  selectedLocation = value || 'all';
+  selectedLocation = value || DEFAULT_LOCATION;
   try { localStorage.setItem('tritown_location', selectedLocation); } catch(e) {}
   loadData();
   loadHistory();
@@ -379,8 +401,8 @@ async function loadData() {
     // One card per location, even if two readings landed in the same second.
     const seenLoc = {};
     const allReadings = data.readings.filter(r => seenLoc[r.location] ? false : (seenLoc[r.location] = true));
-    syncLocationPicker(allReadings);
-    const readings = selectedLocation === 'all' ? allReadings : allReadings.filter(r => r.location === selectedLocation);
+    if (syncLocationPicker(allReadings)) loadHistory();
+    const readings = allReadings.filter(r => r.location === selectedLocation);
 
     if (!readings.length) {
       document.getElementById('alert-level').textContent = 'NO DATA YET';
@@ -392,6 +414,10 @@ async function loadData() {
     // Worst alert level across the locations being shown
     const worst = getWorstLevel(readings);
     const banner = document.getElementById('alert-banner');
+    const inSetup = SETUP_STATIONS.indexOf(selectedLocation) !== -1;
+    banner.style.display = inSetup ? 'none' : '';
+    document.getElementById('setup-notice').style.display = inSetup ? 'block' : 'none';
+    document.getElementById('readings-grid').style.opacity = inSetup ? '0.4' : '';
     banner.className = 'alert-banner ' + worst;
     document.getElementById('alert-icon').textContent = icons[worst] || '🟢';
     document.getElementById('alert-level').className = 'alert-level ' + worst;
@@ -544,12 +570,12 @@ function drawHistory() {
 
 async function loadHistory() {
   try {
-    const url = selectedLocation === 'all' ? '/api/history' : '/api/history?location=' + encodeURIComponent(selectedLocation);
+    const url = '/api/history?location=' + encodeURIComponent(selectedLocation);
     const res  = await fetch(url);
     const data = await res.json();
     historyRows = data.slice(0, 20).reverse();
     document.getElementById('trend-title').textContent =
-      selectedLocation === 'all' ? 'Humidity trend' : 'Humidity trend: ' + selectedLocation;
+      'Humidity trend: ' + selectedLocation;
     drawHistory();
   } catch(e) { console.error(e); }
 }
