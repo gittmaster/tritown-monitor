@@ -87,10 +87,10 @@ The website keeps one row per email sent in the `alert_emails` table (place, lev
 ### What the dashboard does
 
 - **One location reporting:** the page looks exactly as before; there is no drop-down.
-- **Two or more reporting:** a **Location** drop-down appears above the readings: "All locations" plus each place by name.
-  - *All locations:* one card per place; the colored banner shows the **worst** level among them.
-  - *One place chosen:* only that card, that banner and that place's humidity trend.
-  - The choice is remembered on that browser.
+- **Two or more reporting:** a **Location** drop-down appears above the readings, with each place by name. There is **no "All locations" option**: the page always shows **one station at a time**, and the danger level, the numbers and the humidity trend all belong to that station. (Email alerts were already separate for each station.)
+  - **Default station:** a first-time visitor sees the station named in `DEFAULT_LOCATION` at the top of the page script in `static/index.html` (currently `'Home'`). If that station is not reporting, the first station in the list is shown instead.
+  - **Stations still being installed:** list their names in `SETUP_STATIONS` in the same place (currently `['Middleton Fire Station']`). While one of them is chosen, the page shows a big red **"THIS STATION IS BEING SET UP"** notice, hides the danger level, dims the numbers, and tells the visitor to choose Home. **When a unit goes live outdoors, remove its name from `SETUP_STATIONS`** (and, if you want it to open first, change `DEFAULT_LOCATION`). Both are one-word edits on a feature branch.
+  - The choice a visitor makes is remembered on that browser.
 - The forecast panel is separate: it uses its own ZIP code box (default 01949) and is not tied to the drop-down.
 
 A "location" is just the `LOCATION` text each Pi sends. A new name appears on the dashboard the first time that Pi reports; nothing needs to be added to the website.
@@ -108,8 +108,12 @@ Each Pi needs its **own** `DEVICE_ID`, or the website cannot tell them apart.
 
 1. Build it exactly as in [BUILD_FROM_SCRATCH.md](BUILD_FROM_SCRATCH.md), sections 2 and 3 (parts list, wiring, wind sensor, program files, start at boot, schedules).
 2. In `pi_sender.py` on the new Pi set `DEVICE_ID = 'pi-firestation'` and `LOCATION = 'Middleton Fire Station'`; `SERVER_URL` is the same as on the first Pi. The API key is **not** in this file: save the same key in the new Pi's private file, as described in [API_KEY.md](API_KEY.md).
-3. Do the same in `check_heartbeat.py`'s settings if it names the device (it reads the website's `/api/stats`, which covers every location).
-4. Start it. The new card and the drop-down appear within 5 minutes.
+3. Do the same in `check_heartbeat.py`'s settings if it names the device (it reads the website's `/api/stats`, which covers every location). **Do not run the heartbeat cron job on the second Pi**; it would send every phone alert twice.
+4. Testing on a desk: `timeout 90 python3 /home/pi/pi_sender.py` sends one real reading, and the unit then appears in the drop-down. Add its `LOCATION` to `SETUP_STATIONS` first so visitors see the red "being set up" notice instead of indoor numbers.
+5. Start the background service **only when the unit is outdoors in its final place** (BUILD_FROM_SCRATCH.md, 2.7). The new card and the drop-down appear within 5 minutes.
+6. Turn on its email alerts by adding its name to `ALERT_EMAIL_LOCATIONS` in Render when it goes live (a desk or test unit should stay off that list).
+
+Second unit as built (December 2026): hostname `pi-firestation`, `DEVICE_ID = 'pi-firestation'`, `LOCATION = 'Middleton Fire Station'`, Raspberry Pi 3 Model B+, DHT22 on pins 1/9/11, wind sensor through a USB-RS485 adapter. Both sensors tested on a desk before installation.
 
 The wind sensor on each unit should be mounted high and in the open (see [WIND_SENSOR.md](WIND_SENSOR.md)).
 

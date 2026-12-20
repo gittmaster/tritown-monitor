@@ -159,6 +159,8 @@ Each tag is a known-good point you can return to (`git checkout <tag>`, or `git 
 
 | Tag | What it is |
 |---|---|
+| `pre-default-location` | Before the dashboard changed to one station at a time (Home by default, red "being set up" notice) |
+| `pre-rls-docs` | Before the Supabase table-locking (Row Level Security) step was documented |
 | `pre-high-alert-email` | Before the spring HIGH-alert email was added (code only; email is off until its settings exist) |
 | `pre-location-dropdown` | Before the Location drop-down |
 | `pre-moderate-wording` | Before the Moderate message became "Open burning is prohibited..." |
@@ -178,7 +180,7 @@ Each tag is a known-good point you can return to (`git checkout <tag>`, or `git 
 
 ## Known limits
 
-- Two stations are planned: **Home** (our test unit) and **Middleton Fire Station**. The system supports any number; the dashboard shows a Location drop-down once more than one reports. See [docs/EMAIL_AND_LOCATIONS.md](docs/EMAIL_AND_LOCATIONS.md).
+- Two stations are planned: **Home** (our test unit) and **Middleton Fire Station**. The system supports any number; the dashboard shows a Location drop-down once more than one reports, one station at a time, with Home as the default and a red "being set up" notice for a station still being installed. See [docs/EMAIL_AND_LOCATIONS.md](docs/EMAIL_AND_LOCATIONS.md).
 - The wind sensor is mounted lower than the 20 feet the fire chart assumes, so it reads lighter winds than the chart's standard. See [docs/WIND_SENSOR.md](docs/WIND_SENSOR.md).
 - The forecast panel uses National Weather Service forecasts, not the local sensor, and shows the worst hour of each day, so it reads on the cautious side. It is a projection and says so on the page.
 - Free hosting tiers can pause or sleep; the keep-awake ping and the outside check exist for that reason.

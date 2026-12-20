@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 
 sudo apt update
-sudo apt install -y python3-pip python3-dev libgpiod2
+sudo apt install -y git python3-pip python3-dev build-essential
 sudo pip3 install --break-system-packages -r requirements-pi.txt
 
 cp pi_sender.py wind_sensor.py reading_queue.py check_heartbeat.py wind_probe.py wifi_watchdog.sh /home/pi/

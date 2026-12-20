@@ -86,12 +86,28 @@ See "Quick start" in the [README](../README.md). It needs no database and no Ren
 
 ### 2.1 Install the system
 
-1. On your computer, install **Raspberry Pi Imager**. Choose **Raspberry Pi OS Lite (32-bit)** and your microSD card.
-2. In the imager's settings (the gear or "Edit settings"), set: hostname `raspberrypi`, user name `pi` and **your own password**, your WiFi name and password, your country, and turn **SSH on**.
-3. Write the card, put it in the Pi and power it up. Wait about two minutes.
-4. Find the Pi on your network: from a command prompt try `ssh pi@raspberrypi.local`. If that name does not work (it often does not on Windows), look up the Pi's number in your router's list of devices (ours was `10.0.0.97`) and use that instead, for example with PuTTY.
+You need a **microSD card reader** (or a laptop with an SD slot plus the card's SD adapter) to write the card. The card in the Pi's own slot cannot be written from the Pi.
 
-**Check:** you can log in and see a prompt like `pi@raspberrypi:~ $`.
+1. On your computer, install **Raspberry Pi Imager**. Choose your Pi model (ours: Raspberry Pi 3), then **Raspberry Pi OS Lite (32-bit)**, then your card (an SDHC card of about 32 GB; leave "exclude system drives" on so you cannot pick your computer's own disk).
+2. In the imager's settings (the gear or "Edit settings"), set: a **hostname that is different for every Pi** (first unit `raspberrypi`; second unit `pi-firestation`), user name `pi` and **your own password**, your WiFi name and password (not a hidden network unless yours is), your **WiFi country (US)**, and turn **SSH on with password sign-in**. Leave **Raspberry Pi Connect** off.
+3. Write the card, put it in the Pi and power it up. Wait about two minutes.
+4. Find the Pi on your network: from a command prompt try `ssh pi@HOSTNAME.local` (for example `ssh pi@pi-firestation.local`). If that name does not work (it often does not on Windows), look up the Pi's number in your router's list of devices (ours was `10.0.0.97`) and use that instead, for example with PuTTY. PuTTY works fine with `pi@pi-firestation.local` in the Host Name box.
+
+**Two Pis, two names.** `raspberrypi.local` answers from the first unit, so never use it for a second one. Each Pi needs its own hostname.
+
+**Check:** you can log in and see a prompt like `pi@pi-firestation:~ $`.
+
+**If the Pi joined the wrong WiFi** (it picks the first network it finds), use the Pi's own screen and keyboard or SSH, then:
+
+```bash
+sudo raspi-config nonint do_wifi_country US     # needed to list all networks
+sudo nmcli device wifi list
+sudo nmcli device wifi connect "YOUR WIFI NAME" --ask
+```
+
+Your computer and the Pi must be on the same network for `.local` names to work (a VPN on the computer can hide the Pi).
+
+**Operating system note.** As of December 2026 this installs Debian 13 ("trixie") with Python 3.13. Section 2.3 explains the two differences from older versions.
 
 Then update it:
 
@@ -101,30 +117,51 @@ sudo apt update && sudo apt upgrade -y
 
 ### 2.2 Wire the DHT22
 
-With the Pi powered **off**, connect the three pins:
+With the Pi powered **off** and unplugged, connect the three pins, **one wire at a time**:
 
-| DHT22 pin | Pi pin |
+| DHT22 board label | Pi pin |
 |---|---|
-| + (VCC) | Pin 1 (3.3 V) |
-| OUT (data) | Pin 11 (GPIO 17) |
-| - (GND) | Pin 9 (ground) |
+| **VCC** (+) | Pin 1 (3.3 V) |
+| **S** or OUT (data) | Pin 11 (GPIO 17) |
+| **GND** (-) | Pin 9 (ground) |
 
-Pin numbers count along the Pi's two rows of pins; pin 1 is the corner pin nearest the SD-card end. `pi_sender.py` reads GPIO 17 (`DHT_PIN = 17`). If you use a different pin, change that constant.
+The two rows of pins are numbered 1-2, 3-4, 5-6 ... across: the **odd numbers are the row farther from the board's edge** (the inner row) and the even numbers are the row at the edge. Pin 1 is the inner-row pin at the **SD-card end**. So, counting from the SD-card end along the inner row: pin 1 is the first, pin 9 is the **5th**, pin 11 is the **6th**. Pin 2, right beside pin 1, is **5 volts - never use it** for this sensor: 5 V on the sensor can send 5 V back into the Pi's data pin and damage it.
+
+`pi_sender.py` reads GPIO 17 (`DHT_PIN = 17`). If you use a different pin, change that constant.
+
+Before powering up, check the three plugs in a photo taken straight down at the pins: VCC on the 1st inner pin, GND on the 5th, S on the 6th, nothing on the outer row. (The sensor board may have 4 bare pins instead of 3 labelled ones; see the parts table.)
 
 ### 2.3 Install the libraries
 
 ```bash
-sudo apt install -y python3-pip python3-dev libgpiod2
+sudo apt install -y git python3-pip python3-dev build-essential
 sudo pip3 install --break-system-packages -r requirements-pi.txt
 ```
 
-Note: `Adafruit_DHT` is an older library. If it will not install on your Pi OS version, tell me; the code would need the newer `adafruit_dht` library, which is a small change in `pi_sender.py`.
+Two things that differ on Debian 13 ("trixie", Python 3.13), found while building the second unit:
 
-(All the Pi's libraries are listed in `requirements-pi.txt`. After copying the repository files to the Pi you can instead run `bash setup_pi.sh`, which does 2.3, 2.5's copying and 2.7 in one go; you still edit the settings in `pi_sender.py` first and add the cron lines in 2.8.)
+1. The package `libgpiod2` **does not exist** there and is not needed. Leave it out; the command above is the one that worked.
+2. `Adafruit_DHT` installs, but the ready-made file from piwheels is missing its compiled part, so the first sensor test fails with `ImportError: cannot import name 'Raspberry_Pi_2_Driver'`. The fix is to **rebuild it from source on the Pi** (takes about a minute; the `build-essential` and `python3-dev` packages above are what make that work):
+
+```bash
+sudo pip3 uninstall -y Adafruit_DHT --break-system-packages && sudo pip3 install --no-binary :all: Adafruit_DHT --break-system-packages
+```
+
+**Check (the sensor works):**
+
+```bash
+python3 -c "import Adafruit_DHT as d; print(d.read_retry(d.DHT22, 17))"
+```
+
+It takes up to about 15 seconds and prints two numbers, humidity then temperature in Celsius, for example `(29.3, 22.2)`. `(None, None)` means no answer: re-check the three wires (section 2.2).
+
+(All the Pi's libraries are listed in `requirements-pi.txt`. After copying the repository files to the Pi you can instead run `bash setup_pi.sh`, which does 2.3, 2.5's copying and 2.7 in one go; you still edit the settings in `pi_sender.py` first and add the cron lines in 2.8. On Debian 13 "trixie" run the `Adafruit_DHT` rebuild above afterwards; `setup_pi.sh` does not do it. Note that `setup_pi.sh` also starts the sender, so use it only when the unit is in its final place.)
 
 ### 2.4 Wire and test the wind sensor
 
 Follow [WIND_SENSOR.md](WIND_SENSOR.md): wiring, polarity check, and the `wind_probe.py` test. Come back here when the probe says `SENSOR ANSWERED`.
+
+Order that worked on the second unit: plug the USB adapter into the Pi and check `ls /dev/ttyUSB*` shows `/dev/ttyUSB0`; wire only yellow (A+) and green (B-) to the adapter; join the 12 V supply's two wires to two separate blocks of the screw strip **before** the sensor is attached; with a multimeter on DC volts (red probe on block 1) confirm the display shows about **+12**; then attach the sensor's red to that plus block and black to the other; then plug in the supply and run `python3 /home/pi/wind_probe.py`. Spin the cups: the speed rises and the direction changes.
 
 ### 2.5 Copy the program files to the Pi
 
@@ -163,10 +200,12 @@ Save (Ctrl+O, Enter) and exit (Ctrl+X). Do the same for `API` in `check_heartbea
 ### 2.6 First run by hand
 
 ```bash
-python3 /home/pi/pi_sender.py
+timeout 90 python3 /home/pi/pi_sender.py; tail -n 8 /home/pi/sender.log
 ```
 
-Within about a minute you should see a line like `[OK] Sent: ...`. Press Ctrl+C to stop it. Open your dashboard: the card shows your first reading. If it says `Wind: no data`, check section 2.4.
+This runs the sender for 90 seconds (enough for one reading), then stops by itself and shows the log. You should see a line like `[OK] Sent: Temp=... Wind=...`. Without a wind sensor plugged in it says `[WIND] cannot open /dev/ttyUSB0 ... wind disabled until it works` and still sends the temperature, which is expected. Open your dashboard: the card shows your first reading. If it says `Wind: no data`, check section 2.4.
+
+**A test reading is a real reading.** It appears on the live dashboard under the unit's `LOCATION`, and if the unit is on a desk indoors, its numbers (warm, dry air) can show a high danger level. Keep a unit that is not installed outdoors off the public view (see [EMAIL_AND_LOCATIONS.md](EMAIL_AND_LOCATIONS.md), "What the dashboard does").
 
 ### 2.7 Make it start by itself
 
@@ -185,7 +224,9 @@ sudo systemctl status pi-sender --no-pager
 tail -n 20 /home/pi/sender.log
 ```
 
-Run exactly **one** sender. Never also start it from cron or `rc.local`; two copies send every reading twice.
+Run exactly **one** sender. Never also start it from cron or `rc.local`; two copies send every reading twice. To see whether one is already running: `systemctl is-active pi-sender; systemctl is-enabled pi-sender`.
+
+**Do this step only when the unit is in its final place outdoors.** Once enabled, the service starts at every power-up and reports every 5 minutes. To switch it off again (for example while building or moving a unit): `sudo systemctl disable --now pi-sender`.
 
 ### 2.8 Schedules (cron)
 
@@ -207,6 +248,8 @@ Add these lines (replace the website address with yours):
 ```
 
 `crontab.new` in the repository is a reference copy of the first two.
+
+**Second and later Pis:** add the first two lines (keep-awake and WiFi watchdog) but **not the heartbeat line**. `check_heartbeat.py` reads the website's totals for every location, so running it on two Pis sends every phone alert twice.
 
 **WiFi watchdog script.** The Pi's WiFi can drop and stay down. `wifi_watchdog.sh` in the repository is the one we run: copy it to the Pi and make it runnable.
 
