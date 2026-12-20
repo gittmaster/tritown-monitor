@@ -4,3 +4,12 @@ __pycache__/
 .env
 monitor_v2.db
 monitor_v2.db-journal
+
+# local files that must never be uploaded (receipts, patches, decks)
+*.pdf
+*.patch
+TriTown_FireChief_Update_*.pptx
+~$*
+Claude outputs/
+email-pictures/
+final.html
